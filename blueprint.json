@@ -1,0 +1,527 @@
+{
+  "name": "Make.com Webhook Reliability and Duplicate Prevention Demo",
+  "flow": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": {
+        "hook": 0,
+        "maxResults": 1
+      },
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0,
+          "name": "Webhook: form submission"
+        },
+        "restore": {
+          "parameters": {
+            "hook": {
+              "data": {
+                "editable": "true"
+              },
+              "label": "Create or select webhook after import"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "hook",
+            "type": "hook:gateway-webhook",
+            "label": "Webhook",
+            "required": true
+          },
+          {
+            "name": "maxResults",
+            "type": "number",
+            "label": "Maximum number of results"
+          }
+        ],
+        "interface": [
+          {
+            "name": "name",
+            "type": "text",
+            "label": "name",
+            "required": true
+          },
+          {
+            "name": "email",
+            "type": "email",
+            "label": "email",
+            "required": true
+          },
+          {
+            "name": "plan",
+            "type": "text",
+            "label": "plan",
+            "required": true
+          },
+          {
+            "name": "amount",
+            "type": "number",
+            "label": "amount",
+            "required": true
+          },
+          {
+            "name": "__IMTHEADERS__",
+            "spec": [
+              {
+                "name": "name",
+                "type": "text",
+                "label": "Name"
+              },
+              {
+                "name": "value",
+                "type": "text",
+                "label": "Value"
+              }
+            ],
+            "type": "array",
+            "label": "Headers"
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "module": "google-sheets:filterRows",
+      "version": 2,
+      "parameters": {
+        "__IMTCONN__": 0
+      },
+      "mapper": {
+        "from": "drive",
+        "limit": "1",
+        "filter": [
+          [
+            {
+              "a": "A",
+              "b": "{{1.email}}",
+              "o": "text:equal:ci"
+            }
+          ]
+        ],
+        "sheetId": "Main",
+        "sortOrder": "asc",
+        "spreadsheetId": "__REPLACE_WITH_GOOGLE_SHEET_ID__",
+        "tableFirstRow": "A1:Z1",
+        "includesHeaders": true,
+        "valueRenderOption": "FORMATTED_VALUE",
+        "dateTimeRenderOption": "FORMATTED_STRING"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0,
+          "name": "Find existing row by Email"
+        },
+        "restore": {
+          "parameters": {
+            "__IMTCONN__": {
+              "data": {
+                "scoped": "true",
+                "connection": "google"
+              },
+              "label": "Connect Google Sheets after import"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "__IMTCONN__",
+            "type": "account:google",
+            "label": "Connection",
+            "required": true
+          }
+        ]
+      },
+      "onerror": [
+        {
+          "id": 20,
+          "module": "google-sheets:addRow",
+          "version": 2,
+          "parameters": {
+            "__IMTCONN__": 0
+          },
+          "mapper": {
+            "from": "drive",
+            "mode": "map",
+            "values": {
+              "0": "{{formatDate(now; \"YYYY-MM-DD HH:mm:ss\"; \"UTC\")}}",
+              "1": "{{ifempty(emessage; \"Google Sheets search failed\")}}",
+              "2": "{{toJSON(1)}}"
+            },
+            "sheetId": "Error Log",
+            "spreadsheetId": "__REPLACE_WITH_GOOGLE_SHEET_ID__",
+            "tableFirstRow": "A1:Z1",
+            "insertDataOption": "INSERT_ROWS",
+            "valueInputOption": "USER_ENTERED",
+            "insertUnformatted": false
+          },
+          "metadata": {
+            "designer": {
+              "x": 300,
+              "y": 260,
+              "name": "Error log: search failed"
+            }
+          }
+        },
+        {
+          "id": 21,
+          "module": "gateway:WebhookRespond",
+          "version": 1,
+          "parameters": {},
+          "mapper": {
+            "status": "500",
+            "body": "{\"ok\":false,\"message\":\"Scenario failed while searching for duplicates\"}",
+            "headers": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "metadata": {
+            "designer": {
+              "x": 600,
+              "y": 260,
+              "name": "500 response: search error"
+            }
+          }
+        },
+        {
+          "id": 22,
+          "module": "builtin:Ignore",
+          "version": 1,
+          "parameters": {},
+          "mapper": {},
+          "metadata": {
+            "designer": {
+              "x": 900,
+              "y": 260,
+              "name": "Stop cleanly"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "mapper": null,
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0,
+          "name": "Route: update or create"
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 4,
+              "module": "google-sheets:updateRow",
+              "version": 2,
+              "parameters": {
+                "__IMTCONN__": 0
+              },
+              "filter": {
+                "name": "Existing email found",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{2.`__ROW_NUMBER__`}}",
+                      "o": "exist"
+                    }
+                  ]
+                ]
+              },
+              "mapper": {
+                "from": "drive",
+                "mode": "map",
+                "values": {
+                  "0": "{{1.email}}",
+                  "1": "{{1.name}}",
+                  "2": "{{1.plan}}",
+                  "3": "{{1.amount}}",
+                  "4": "{{formatDate(now; \"YYYY-MM-DD HH:mm:ss\"; \"UTC\")}}",
+                  "5": "updated"
+                },
+                "sheetId": "Main",
+                "rowNumber": "{{2.`__ROW_NUMBER__`}}",
+                "spreadsheetId": "__REPLACE_WITH_GOOGLE_SHEET_ID__",
+                "tableFirstRow": "A1:Z1",
+                "includesHeaders": true,
+                "valueInputOption": "USER_ENTERED"
+              },
+              "metadata": {
+                "designer": {
+                  "x": 900,
+                  "y": -120,
+                  "name": "Update existing row"
+                }
+              },
+              "onerror": [
+                {
+                  "id": 23,
+                  "module": "google-sheets:addRow",
+                  "version": 2,
+                  "parameters": {
+                    "__IMTCONN__": 0
+                  },
+                  "mapper": {
+                    "from": "drive",
+                    "mode": "map",
+                    "values": {
+                      "0": "{{formatDate(now; \"YYYY-MM-DD HH:mm:ss\"; \"UTC\")}}",
+                      "1": "{{ifempty(emessage; \"Google Sheets update failed\")}}",
+                      "2": "{{toJSON(1)}}"
+                    },
+                    "sheetId": "Error Log",
+                    "spreadsheetId": "__REPLACE_WITH_GOOGLE_SHEET_ID__",
+                    "tableFirstRow": "A1:Z1",
+                    "insertDataOption": "INSERT_ROWS",
+                    "valueInputOption": "USER_ENTERED",
+                    "insertUnformatted": false
+                  },
+                  "metadata": {
+                    "designer": {
+                      "x": 900,
+                      "y": 260,
+                      "name": "Error log: update failed"
+                    }
+                  }
+                },
+                {
+                  "id": 24,
+                  "module": "gateway:WebhookRespond",
+                  "version": 1,
+                  "parameters": {},
+                  "mapper": {
+                    "status": "500",
+                    "body": "{\"ok\":false,\"message\":\"Scenario failed while updating the existing row\"}",
+                    "headers": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ]
+                  },
+                  "metadata": {
+                    "designer": {
+                      "x": 1200,
+                      "y": 260,
+                      "name": "500 response: update error"
+                    }
+                  }
+                },
+                {
+                  "id": 25,
+                  "module": "builtin:Ignore",
+                  "version": 1,
+                  "parameters": {},
+                  "mapper": {},
+                  "metadata": {
+                    "designer": {
+                      "x": 1500,
+                      "y": 260,
+                      "name": "Stop cleanly"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": 6,
+              "module": "gateway:WebhookRespond",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "status": "200",
+                "body": "{\"ok\":true,\"message\":\"Submission processed\",\"action\":\"updated\",\"email\":\"{{1.email}}\"}",
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1200,
+                  "y": -120,
+                  "name": "200 response: updated"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 5,
+              "module": "google-sheets:addRow",
+              "version": 2,
+              "parameters": {
+                "__IMTCONN__": 0
+              },
+              "filter": {
+                "name": "No existing email found",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{2.`__ROW_NUMBER__`}}",
+                      "o": "notexist"
+                    }
+                  ]
+                ]
+              },
+              "mapper": {
+                "from": "drive",
+                "mode": "map",
+                "values": {
+                  "0": "{{1.email}}",
+                  "1": "{{1.name}}",
+                  "2": "{{1.plan}}",
+                  "3": "{{1.amount}}",
+                  "4": "{{formatDate(now; \"YYYY-MM-DD HH:mm:ss\"; \"UTC\")}}",
+                  "5": "created"
+                },
+                "sheetId": "Main",
+                "spreadsheetId": "__REPLACE_WITH_GOOGLE_SHEET_ID__",
+                "tableFirstRow": "A1:Z1",
+                "insertDataOption": "INSERT_ROWS",
+                "valueInputOption": "USER_ENTERED",
+                "insertUnformatted": false
+              },
+              "metadata": {
+                "designer": {
+                  "x": 900,
+                  "y": 120,
+                  "name": "Create new row"
+                }
+              },
+              "onerror": [
+                {
+                  "id": 26,
+                  "module": "google-sheets:addRow",
+                  "version": 2,
+                  "parameters": {
+                    "__IMTCONN__": 0
+                  },
+                  "mapper": {
+                    "from": "drive",
+                    "mode": "map",
+                    "values": {
+                      "0": "{{formatDate(now; \"YYYY-MM-DD HH:mm:ss\"; \"UTC\")}}",
+                      "1": "{{ifempty(emessage; \"Google Sheets insert failed\")}}",
+                      "2": "{{toJSON(1)}}"
+                    },
+                    "sheetId": "Error Log",
+                    "spreadsheetId": "__REPLACE_WITH_GOOGLE_SHEET_ID__",
+                    "tableFirstRow": "A1:Z1",
+                    "insertDataOption": "INSERT_ROWS",
+                    "valueInputOption": "USER_ENTERED",
+                    "insertUnformatted": false
+                  },
+                  "metadata": {
+                    "designer": {
+                      "x": 900,
+                      "y": 520,
+                      "name": "Error log: create failed"
+                    }
+                  }
+                },
+                {
+                  "id": 27,
+                  "module": "gateway:WebhookRespond",
+                  "version": 1,
+                  "parameters": {},
+                  "mapper": {
+                    "status": "500",
+                    "body": "{\"ok\":false,\"message\":\"Scenario failed while creating a new row\"}",
+                    "headers": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ]
+                  },
+                  "metadata": {
+                    "designer": {
+                      "x": 1200,
+                      "y": 520,
+                      "name": "500 response: create error"
+                    }
+                  }
+                },
+                {
+                  "id": 28,
+                  "module": "builtin:Ignore",
+                  "version": 1,
+                  "parameters": {},
+                  "mapper": {},
+                  "metadata": {
+                    "designer": {
+                      "x": 1500,
+                      "y": 520,
+                      "name": "Stop cleanly"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": 7,
+              "module": "gateway:WebhookRespond",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "status": "200",
+                "body": "{\"ok\":true,\"message\":\"Submission processed\",\"action\":\"created\",\"email\":\"{{1.email}}\"}",
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1200,
+                  "y": 120,
+                  "name": "200 response: created"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "zone": "us1.make.com",
+    "notes": []
+  }
+}

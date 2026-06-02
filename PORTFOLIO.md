@@ -1,0 +1,3 @@
+# Make.com Error Handling Demo
+
+Clients often hire Make.com specialists after webhook retries create duplicate rows, silent downstream failures hide bad data, or an automation fails without a clear response. This demo blueprint receives a form webhook, checks Google Sheets for an existing email, updates or creates the row idempotently, and logs downstream failures to a separate error sheet. The client gets a reusable Make.com pattern for reliable webhook intake, duplicate prevention, and clean JSON success/error responses. It is designed as a compact portfolio proof that can be imported, connected, and tested without exposing real API keys.
