@@ -63,6 +63,7 @@ Expected success response:
 {
   "ok": true,
   "message": "Submission processed",
+  "action": "created",
   "email": "alex.carter@example.com"
 }
 ```
